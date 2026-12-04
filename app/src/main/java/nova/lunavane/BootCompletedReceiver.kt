@@ -15,6 +15,7 @@ import nova.lunavane.vpn.ZeroTierVpnService
 internal class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        AutoTunnelMonitor.apply(context)
         val settings = BootStartupStore.read(context)
         val enabledNetworkCount = if (settings.autoConnectOnBoot) {
             NetworkProfileStore.read(context).enabledNetworkIds.size
