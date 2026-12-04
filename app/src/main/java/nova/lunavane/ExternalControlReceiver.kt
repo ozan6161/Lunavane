@@ -8,20 +8,23 @@ import nova.lunavane.vpn.ZeroTierVpnService
 
 internal class ExternalControlReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        when (intent?.action) {
-            ACTION_EXT_CONNECT -> runCatching {
-                ContextCompat.startForegroundService(
+        val action = intent?.action
+        DiagnosticLog.append("Ext: received $action")
+        try {
+            when (action) {
+                ACTION_EXT_CONNECT -> ContextCompat.startForegroundService(
                     context,
                     Intent(context, ZeroTierVpnService::class.java)
                         .setAction(ZeroTierVpnService.ACTION_CONNECT),
                 )
-            }
-            ACTION_EXT_DISCONNECT -> runCatching {
-                context.startService(
+                ACTION_EXT_DISCONNECT -> context.startService(
                     Intent(context, ZeroTierVpnService::class.java)
                         .setAction(ZeroTierVpnService.ACTION_DISCONNECT),
                 )
             }
+            DiagnosticLog.append("Ext: $action handled")
+        } catch (e: Exception) {
+            DiagnosticLog.append("Ext: $action failed: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
