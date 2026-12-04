@@ -11,7 +11,11 @@ import android.os.Build
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 data class AutoTunnelSettings(
@@ -44,6 +48,8 @@ object AutoTunnelStore {
 object AutoTunnelMonitor {
     const val ACTION = "nova.lunavane.AUTO_TUNNEL_NETWORK"
 
+    private var watchJob: Job? = null
+
     /** Ayara göre ağ izlemesini kurar veya kaldırır. Açılışta ve ayar değişince çağrılır. */
     fun apply(context: Context) {
         val app = context.applicationContext
@@ -52,12 +58,24 @@ object AutoTunnelMonitor {
         val cell = pending(app, 2)
         runCatching { cm.unregisterNetworkCallback(wifi) }
         runCatching { cm.unregisterNetworkCallback(cell) }
+        watchJob?.cancel()
+        watchJob = null
         if (!AutoTunnelStore.read(app).enabled) return
         runCatching {
             cm.registerNetworkCallback(request(NetworkCapabilities.TRANSPORT_WIFI), wifi)
             cm.registerNetworkCallback(request(NetworkCapabilities.TRANSPORT_CELLULAR), cell)
         }.onFailure {
             DiagnosticLog.append("Auto tunnel: could not watch networks: ${it.message}")
+        }
+        // Tünel aktif olduğu anda Wi-Fi kontrolünü tekrar çalıştır
+        watchJob = CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            TunnelState.state.map { it.tunnelActive }.distinctUntilChanged().collect { active ->
+                if (active) {
+                    app.sendBroadcast(
+                        Intent(app, AutoTunnelReceiver::class.java).setAction(ACTION),
+                    )
+                }
+            }
         }
     }
 
