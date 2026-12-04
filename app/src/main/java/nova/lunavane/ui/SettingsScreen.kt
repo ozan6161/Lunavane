@@ -696,11 +696,13 @@ private fun AboutPage(appVersion: String) {
                 Text(stringResource(R.string.settings_github))
             }
         }
-        item {
+                item {
             Spacer(Modifier.height(8.dp))
         }
     }
-    @Composable
+}
+
+@Composable
 private fun LicensesPage() {
     val uriHandler = LocalUriHandler.current
     val noticesUrl = stringResource(R.string.third_party_notices_url)
