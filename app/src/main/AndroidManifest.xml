@@ -31,13 +31,16 @@
             </intent-filter>
         </receiver>
         <receiver
-    android:name=".ExternalControlReceiver"
-    android:exported="true">
-    <intent-filter>
-        <action android:name="nova.lunavane.EXT_CONNECT" />
-        <action android:name="nova.lunavane.EXT_DISCONNECT" />
-    </intent-filter>
-</receiver>
+            android:name=".ExternalControlReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="nova.lunavane.EXT_CONNECT" />
+                <action android:name="nova.lunavane.EXT_DISCONNECT" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".AutoTunnelReceiver"
+            android:exported="false" />
         <service
             android:name=".vpn.ZeroTierVpnService"
             android:exported="false"
