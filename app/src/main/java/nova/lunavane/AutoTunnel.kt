@@ -53,17 +53,25 @@ object AutoTunnelMonitor {
     /** Ayara göre ağ izlemesini kurar veya kaldırır. Açılışta ve ayar değişince çağrılır. */
     fun apply(context: Context) {
         val app = context.applicationContext
-        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: run {
+            DiagnosticLog.append("Auto tunnel: no ConnectivityManager")
+            return
+        }
         val wifi = pending(app, 1)
         val cell = pending(app, 2)
         runCatching { cm.unregisterNetworkCallback(wifi) }
         runCatching { cm.unregisterNetworkCallback(cell) }
         watchJob?.cancel()
         watchJob = null
-        if (!AutoTunnelStore.read(app).enabled) return
+        val settings = AutoTunnelStore.read(app)
+        DiagnosticLog.append(
+            "Auto tunnel: apply enabled=${settings.enabled} mobile=${settings.mobileTunnel}",
+        )
+        if (!settings.enabled) return
         runCatching {
             cm.registerNetworkCallback(request(NetworkCapabilities.TRANSPORT_WIFI), wifi)
             cm.registerNetworkCallback(request(NetworkCapabilities.TRANSPORT_CELLULAR), cell)
+            DiagnosticLog.append("Auto tunnel: watching networks")
         }.onFailure {
             DiagnosticLog.append("Auto tunnel: could not watch networks: ${it.message}")
         }
@@ -100,12 +108,15 @@ class AutoTunnelReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val settings = AutoTunnelStore.read(app)
+        DiagnosticLog.append("Auto tunnel: network event, enabled=${settings.enabled}")
         if (!settings.enabled) return
         val result = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 delay(1500) // ağ listesinin oturması için
                 decide(app, settings)
+            } catch (e: Exception) {
+                DiagnosticLog.append("Auto tunnel: decide failed: ${e.javaClass.simpleName}: ${e.message}")
             } finally {
                 result.finish()
             }
@@ -126,6 +137,7 @@ class AutoTunnelReceiver : BroadcastReceiver() {
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) cell = true
         }
         val active = TunnelState.state.value.tunnelActive
+        DiagnosticLog.append("Auto tunnel: wifi=$wifi cell=$cell active=$active")
         when {
             wifi -> if (active) send(context, "nova.lunavane.EXT_DISCONNECT")
             cell && settings.mobileTunnel -> if (!active) send(context, "nova.lunavane.EXT_CONNECT")
