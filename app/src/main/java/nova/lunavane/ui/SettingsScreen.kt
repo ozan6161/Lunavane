@@ -160,7 +160,6 @@ private fun SettingsRoot(
                     selected = themeMode == ThemeMode.LIGHT,
                     onClick = { onThemeModeChange(ThemeMode.LIGHT) },
                 )
-                
                 ThemeModeRow(
                     label = stringResource(R.string.settings_theme_dark),
                     selected = themeMode == ThemeMode.DARK,
@@ -212,6 +211,10 @@ private fun SettingsRoot(
         }
 
         item {
+            VisualSettingsCard()
+        }
+
+        item {
             SectionCard(title = stringResource(R.string.boot_settings_title)) {
                 SettingsSwitchRow(
                     title = stringResource(R.string.boot_start_enabled_title),
@@ -246,7 +249,8 @@ private fun SettingsRoot(
                 }
             }
         }
-                item {
+
+        item {
             SectionCard(title = stringResource(R.string.infrastructure_settings_title)) {
                 Text(
                     text = stringResource(R.string.infrastructure_settings_summary),
@@ -335,6 +339,7 @@ private fun SettingsSwitchRow(
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
+
 @Composable
 private fun InfrastructurePage(
     infrastructure: InfrastructureSnapshot,
@@ -446,7 +451,7 @@ private fun InfrastructurePage(
                 }
             }
         }
-                if (infrastructure.moonFiles.isEmpty()) {
+        if (infrastructure.moonFiles.isEmpty()) {
             item {
                 SectionCard { EmptyMessage(stringResource(R.string.infrastructure_moon_empty)) }
             }
@@ -574,6 +579,7 @@ private fun MoonInfrastructureCard(
         }
     }
 }
+
 @Composable
 private fun WorldInfoDetails(info: WorldInfo) {
     DataRow(
@@ -696,7 +702,7 @@ private fun AboutPage(appVersion: String) {
                 Text(stringResource(R.string.settings_github))
             }
         }
-                item {
+        item {
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -768,4 +774,3 @@ private fun LicensesPage() {
         }
     }
 }
-
