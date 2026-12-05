@@ -285,8 +285,8 @@ internal fun HomeScreen(
                         onAction = onOpenDiagnostics,
                     )
                 }
-
-                SectionCard(title = stringResource(R.string.home_connection_details)) {
+               SpeedCard(active = state.tunnelActive)
+               SectionCard(title = stringResource(R.string.home_connection_details)) {
                     if (multiNetwork) {
                         DataRow(
                             label = stringResource(R.string.home_metric_networks),
