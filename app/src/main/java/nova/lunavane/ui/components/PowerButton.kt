@@ -1,6 +1,9 @@
 package nova.lunavane.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,9 +32,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +46,8 @@ import nova.lunavane.ui.ConnectionStatus
 import nova.lunavane.ui.isBusy
 import nova.lunavane.ui.isFailure
 import nova.lunavane.ui.rememberMotionEnabled
+import nova.lunavane.ui.rememberVisualPrefs
+import nova.lunavane.ui.statusPalette
 
 @Composable
 internal fun PowerButton(
@@ -53,30 +60,19 @@ internal fun PowerButton(
     diameter: Dp = 176.dp,
 ) {
     val colors = MaterialTheme.colorScheme
+    val prefs = rememberVisualPrefs()
     val motionEnabled = rememberMotionEnabled()
     val busy = status.isBusy
     val connected = status == ConnectionStatus.CONNECTED
     val failure = status.isFailure
 
-    val containerColor = when {
-        connected -> colors.primaryContainer
-        failure -> colors.errorContainer
-        else -> colors.surfaceContainerHigh
-    }
-    val ringColor = when {
-        connected -> colors.primary
-        failure -> colors.error
-        busy -> colors.primary
-        else -> colors.outlineVariant
-    }
-    val iconColor = when {
-        connected -> colors.onPrimaryContainer
-        failure -> colors.onErrorContainer
-        enabled -> colors.onSurface
-        else -> colors.onSurfaceVariant
-    }
+    val palette = statusPalette(status, enabled, colors, prefs)
+    val containerColor = palette.container
+    val ringColor = palette.ring
+    val iconColor = palette.icon
 
-    val rotation = if (busy && motionEnabled) {
+    val spinnerOn = busy && motionEnabled && prefs.spinner
+    val rotation = if (spinnerOn) {
         val transition = rememberInfiniteTransition(label = "power-ring")
         val value by transition.animateFloat(
             initialValue = 0f,
@@ -91,6 +87,39 @@ internal fun PowerButton(
         0f
     }
 
+    val breathingOn = connected && motionEnabled && prefs.breathing
+    val breath = if (breathingOn) {
+        val transition = rememberInfiniteTransition(label = "power-breath")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = prefs.breathingSpeed.durationMs,
+                    easing = FastOutSlowInEasing,
+                ),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "power-breath-value",
+        )
+        value
+    } else {
+        0f
+    }
+
+    val shakeOn = failure && motionEnabled && prefs.errorShake
+    val shakeX = remember { Animatable(0f) }
+    val shakeAmplitude = with(LocalDensity.current) { 6.dp.toPx() }
+    LaunchedEffect(shakeOn) {
+        if (shakeOn) {
+            repeat(3) {
+                shakeX.animateTo(shakeAmplitude, tween(60))
+                shakeX.animateTo(-shakeAmplitude, tween(60))
+            }
+        }
+        shakeX.animateTo(0f, tween(60))
+    }
+
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -102,6 +131,7 @@ internal fun PowerButton(
     Box(
         modifier = modifier
             .size(diameter)
+            .graphicsLayer { translationX = shakeX.value }
             .scale(scale)
             .alpha(if (enabled) 1f else 0.55f)
             .clip(CircleShape)
@@ -128,6 +158,9 @@ internal fun PowerButton(
             val arcTopLeft = Offset(center.x - radius, center.y - radius)
             val arcSize = Size(radius * 2f, radius * 2f)
 
+            val ringStroke = if (breathingOn) strokeWidth * (1f + 0.4f * breath) else strokeWidth
+            val ringAlpha = if (breathingOn) 0.55f + 0.45f * breath else 1f
+
             drawCircle(
                 color = colors.outlineVariant.copy(alpha = 0.45f),
                 radius = radius,
@@ -135,11 +168,11 @@ internal fun PowerButton(
             )
             when {
                 connected || failure -> drawCircle(
-                    color = ringColor,
+                    color = ringColor.copy(alpha = ringAlpha),
                     radius = radius,
-                    style = Stroke(width = strokeWidth),
+                    style = Stroke(width = ringStroke),
                 )
-                busy && motionEnabled -> drawArc(
+                spinnerOn -> drawArc(
                     color = ringColor,
                     startAngle = -90f + rotation,
                     sweepAngle = 100f,
