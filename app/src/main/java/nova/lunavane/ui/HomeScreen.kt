@@ -185,6 +185,18 @@ internal fun HomeScreen(
                         )
                     }
                 }
+                                ConnectSlider(
+                    connected = !powerConnects,
+                    enabled = powerEnabled,
+                    pending = actionPending,
+                    onToggle = {
+                        when {
+                            enabledCount == 0 -> onOpenNetworks()
+                            powerConnects -> onConnect()
+                            else -> onDisconnect()
+                        }
+                    },
+                )
 
                 if (!hasNetworks) {
                     PromptCard(
