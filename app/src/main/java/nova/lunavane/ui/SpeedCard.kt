@@ -284,3 +284,345 @@ internal fun SpeedCard(active: Boolean) {
                     val (pn, pu) = formatSpeed(peak, prefs.unit)
                     Spacer(Modifier.height(8.dp))
                     Text(
+                        text = "Tepe (indirme) $pn $pu",
+                        fontSize = 13.sp,
+                        color = th.muted,
+                    )
+                }
+            }
+        }
+    } else {
+        TextButton(onClick = { sheetOpen = true }) {
+            Text("Hız kartı kapalı - ayarlar", color = th.muted)
+        }
+    }
+
+    if (sheetOpen) {
+        SpeedSettingsSheet(prefs, th, setPrefs) { sheetOpen = false }
+    }
+}
+
+@Composable
+private fun SpeedSide(
+    label: String,
+    bytesPerSec: Float,
+    p: SpeedPrefs,
+    th: SpeedTheme,
+    modifier: Modifier,
+) {
+    val (num, unit) = formatSpeed(bytesPerSec, p.unit)
+    val fontSize = when (p.size) {
+        0 -> 28.sp
+        2 -> 54.sp
+        else -> 40.sp
+    }
+    val color by animateColorAsState(
+        targetValue = speedColor(intensity(bytesPerSec, p), p),
+        animationSpec = tween(400),
+        label = "speed-color",
+    )
+    Column(modifier) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = num,
+                fontSize = fontSize,
+                fontWeight = FontWeight.ExtraBold,
+                color = color,
+                maxLines = 1,
+            )
+            Text(
+                text = unit,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = th.muted,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        Text(text = label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = th.muted)
+    }
+}
+
+@Composable
+private fun SpeedGraph(
+    hd: List<Float>,
+    hu: List<Float>,
+    p: SpeedPrefs,
+    modifier: Modifier,
+) {
+    val n = p.histSec
+    val d = hd.takeLast(n)
+    val u = hu.takeLast(n)
+    val capBps = p.capMbps / 8f * 1_000_000f
+    val peak = d.maxOrNull() ?: 0f
+    val top = (if (p.fixedScale) capBps else maxOf(peak, 500_000f)) * 1.1f
+    Canvas(modifier) {
+        if (d.isEmpty()) return@Canvas
+        val w = size.width
+        val h = size.height
+        fun x(i: Int) = (i + (n - d.size)).toFloat() / (n - 1) * w
+        fun y(v: Float) = h - 2f - (v / top).coerceIn(0f, 1.2f) * (h - 6f)
+        val brush = Brush.verticalGradient(
+            colors = (0..8).map { k -> speedColor(intensity(top * (8 - k) / 8f, p), p) },
+            startY = 0f,
+            endY = h,
+        )
+        if (p.graphStyle == 2) {
+            val bw = w / n
+            d.forEachIndexed { i, v ->
+                val top0 = y(v)
+                drawRect(
+                    color = speedColor(intensity(v, p), p),
+                    topLeft = Offset(x(i) - bw * 0.4f, top0),
+                    size = Size(bw * 0.8f, h - top0),
+                )
+            }
+            return@Canvas
+        }
+        if (d.size < 2) return@Canvas
+        val path = Path()
+        d.forEachIndexed { i, v ->
+            if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v))
+        }
+        if (p.graphStyle == 0) {
+            val area = Path().apply {
+                addPath(path)
+                lineTo(x(d.lastIndex), h)
+                lineTo(x(0), h)
+                close()
+            }
+            drawPath(area, brush, alpha = 0.25f)
+        }
+        drawPath(
+            path,
+            brush,
+            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        if (p.upLine && u.size >= 2) {
+            val up = Path()
+            u.forEachIndexed { i, v ->
+                if (i == 0) up.moveTo(x(i), y(v)) else up.lineTo(x(i), y(v))
+            }
+            drawPath(
+                up,
+                brush,
+                alpha = 0.55f,
+                style = Stroke(
+                    width = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 10f)),
+                ),
+            )
+        }
+    }
+}
+
+// ---------- Ayar paneli ----------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedSettingsSheet(
+    p: SpeedPrefs,
+    th: SpeedTheme,
+    setPrefs: (SpeedPrefs) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = th.card,
+        contentColor = th.ink,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Hız kartı", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            SwitchRow("Hız kartı", p.enabled) { setPrefs(p.copy(enabled = it)) }
+            SwitchRow("Hız grafiği", p.graph) { setPrefs(p.copy(graph = it)) }
+            SwitchRow("Yükleme çizgisi", p.upLine) { setPrefs(p.copy(upLine = it)) }
+            SwitchRow("Yükleme solda, indirme sağda", p.uploadLeft) {
+                setPrefs(p.copy(uploadLeft = it))
+            }
+            SwitchRow("Hız arttıkça kırmızıya kaysın", p.redShift) {
+                setPrefs(p.copy(redShift = it))
+            }
+            ChipsRow("Birim", listOf("Otomatik", "KB/s", "MB/s", "Mbps"), p.unit.ordinal) {
+                setPrefs(p.copy(unit = SpeedUnit.values()[it]))
+            }
+            ChipsRow("Rakam boyutu", listOf("Küçük", "Orta", "Büyük"), p.size) {
+                setPrefs(p.copy(size = it))
+            }
+            ChipsRow("Grafik stili", listOf("Alan", "Çizgi", "Çubuk"), p.graphStyle) {
+                setPrefs(p.copy(graphStyle = it))
+            }
+            ChipsRow(
+                "Grafik süresi",
+                listOf("30 sn", "60 sn", "2 dk"),
+                listOf(30, 60, 120).indexOf(p.histSec).coerceAtLeast(0),
+            ) { setPrefs(p.copy(histSec = listOf(30, 60, 120)[it])) }
+            ChipsRow(
+                "Grafik ölçeği",
+                listOf("Sabit", "Otomatik"),
+                if (p.fixedScale) 0 else 1,
+            ) { setPrefs(p.copy(fixedScale = it == 0)) }
+            ChipsRow(
+                "Renk eğrisi",
+                listOf("Logaritmik", "Doğrusal"),
+                if (p.logCurve) 0 else 1,
+            ) { setPrefs(p.copy(logCurve = it == 0)) }
+            SliderRow("Başlangıç tonu", "${p.hue.roundToInt()}°", p.hue, 0f..360f, th) {
+                setPrefs(p.copy(hue = it))
+            }
+            SliderRow(
+                "En düşük yoğunluk",
+                "%${(p.low * 100).roundToInt()}",
+                p.low,
+                0f..0.8f,
+                th,
+            ) { setPrefs(p.copy(low = it)) }
+            SliderRow(
+                "Tam renk hızı",
+                "${p.capMbps.roundToInt()} Mbps",
+                p.capMbps,
+                5f..200f,
+                th,
+            ) { setPrefs(p.copy(capMbps = (it / 5f).roundToInt() * 5f)) }
+            SliderRow(
+                "Yumuşatma",
+                "%${(p.smooth * 100).roundToInt()}",
+                p.smooth,
+                0f..0.9f,
+                th,
+            ) { setPrefs(p.copy(smooth = it)) }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(text = label, modifier = Modifier.weight(1f), fontSize = 16.sp)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChipsRow(
+    title: String,
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = title, fontSize = 16.sp)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEachIndexed { i, o ->
+                FilterChip(selected = i == selected, onClick = { onSelect(i) }, label = { Text(o) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SliderRow(
+    title: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    th: SpeedTheme,
+    onChange: (Float) -> Unit,
+) {
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(text = title, fontSize = 16.sp)
+            Text(text = valueText, color = th.muted)
+        }
+        Slider(value = value, onValueChange = onChange, valueRange = range)
+    }
+}
+
+// ---------- Bağlan / kes sürgüsü ----------
+
+@Composable
+internal fun ConnectSlider(
+    connected: Boolean,
+    enabled: Boolean,
+    pending: Boolean,
+    onToggle: () -> Unit,
+) {
+    val green = Color(0xFF2E9E5B)
+    val red = Color(0xFFD64545)
+    val trackColor by animateColorAsState(
+        targetValue = if (connected) green else red,
+        animationSpec = tween(250),
+        label = "connect-track",
+    )
+    val trackW = 168.dp
+    val trackH = 44.dp
+    val pad = 4.dp
+    val thumb = trackH - pad * 2
+    val travelPx = with(LocalDensity.current) { (trackW - thumb - pad * 2).toPx() }
+    val target = if (connected) 1f else 0f
+    val frac by animateFloatAsState(target, tween(220), label = "connect-thumb")
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val shown = drag ?: frac
+
+    Box(
+        modifier = Modifier
+            .width(trackW)
+            .height(trackH)
+            .alpha(if (enabled && !pending) 1f else 0.55f)
+            .clip(CircleShape)
+            .background(trackColor)
+            .semantics {
+                role = Role.Switch
+                stateDescription = if (connected) "Bağlı" else "Kesik"
+            }
+            .pointerInput(enabled, connected) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = target },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        drag = ((drag ?: target) + amount / travelPx).coerceIn(0f, 1f)
+                    },
+                    onDragEnd = {
+                        val f = drag ?: target
+                        drag = null
+                        if ((f > 0.5f) != connected) onToggle()
+                    },
+                    onDragCancel = { drag = null },
+                )
+            }
+            .clickable(enabled = enabled, onClick = onToggle),
+    ) {
+        Text(
+            text = if (connected) "Bağlı" else "Kesik",
+            modifier = Modifier
+                .align(if (connected) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 18.dp),
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(pad)
+                .offset { IntOffset((shown * travelPx).roundToInt(), 0) }
+                .size(thumb)
+                .clip(CircleShape)
+                .background(Color.White),
+        )
+    }
+}
