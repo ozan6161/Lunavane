@@ -1,98 +1,134 @@
 package nova.lunavane.ui
 
-import android.content.Context
-import android.content.SharedPreferences
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 
-internal enum class StatusPaletteMode {
-    GREEN,
-    BLUE,
-    PURPLE,
-}
+@Composable
+internal fun VisualSettingsCard(modifier: Modifier = Modifier) {
+    val prefs = rememberVisualPrefs()
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Görünüm",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
 
-internal enum class BreathingSpeed(val durationMs: Int) {
-    SLOW(4200),
-    NORMAL(2800),
-    FAST(1600),
-}
+            SwitchRow(
+                title = "Durum renkleri",
+                checked = prefs.statusColors,
+                onChange = { prefs.updateStatusColors(it) },
+            )
+            ChipRow(
+                label = "Bağlıyken renk",
+                options = listOf(
+                    StatusPaletteMode.GREEN to "Yeşil",
+                    StatusPaletteMode.BLUE to "Mavi",
+                    StatusPaletteMode.PURPLE to "Mor",
+                ),
+                selected = prefs.palette,
+                enabled = prefs.statusColors,
+                onSelect = { prefs.updatePalette(it) },
+            )
 
-private const val FILE_NAME = "lunavane_visual"
-private const val KEY_STATUS_COLORS = "status_colors"
-private const val KEY_PALETTE = "status_palette"
-private const val KEY_BREATHING = "breathing"
-private const val KEY_BREATHING_SPEED = "breathing_speed"
-private const val KEY_SPINNER = "spinner"
-private const val KEY_ERROR_SHAKE = "error_shake"
+            SwitchRow(
+                title = "Nefes efekti",
+                checked = prefs.breathing,
+                onChange = { prefs.updateBreathing(it) },
+            )
+            ChipRow(
+                label = "Nefes hızı",
+                options = listOf(
+                    BreathingSpeed.SLOW to "Yavaş",
+                    BreathingSpeed.NORMAL to "Normal",
+                    BreathingSpeed.FAST to "Hızlı",
+                ),
+                selected = prefs.breathingSpeed,
+                enabled = prefs.breathing,
+                onSelect = { prefs.updateBreathingSpeed(it) },
+            )
 
-private inline fun <reified T : Enum<T>> SharedPreferences.getEnum(key: String, default: T): T =
-    runCatching { enumValueOf<T>(getString(key, default.name) ?: default.name) }
-        .getOrDefault(default)
-
-internal class VisualPrefs private constructor(private val prefs: SharedPreferences) {
-
-    var statusColors by mutableStateOf(prefs.getBoolean(KEY_STATUS_COLORS, true))
-        private set
-    var palette by mutableStateOf(prefs.getEnum(KEY_PALETTE, StatusPaletteMode.GREEN))
-        private set
-    var breathing by mutableStateOf(prefs.getBoolean(KEY_BREATHING, true))
-        private set
-    var breathingSpeed by mutableStateOf(prefs.getEnum(KEY_BREATHING_SPEED, BreathingSpeed.NORMAL))
-        private set
-    var spinner by mutableStateOf(prefs.getBoolean(KEY_SPINNER, true))
-        private set
-    var errorShake by mutableStateOf(prefs.getBoolean(KEY_ERROR_SHAKE, true))
-        private set
-
-    fun updateStatusColors(value: Boolean) {
-        statusColors = value
-        prefs.edit().putBoolean(KEY_STATUS_COLORS, value).apply()
-    }
-
-    fun updatePalette(value: StatusPaletteMode) {
-        palette = value
-        prefs.edit().putString(KEY_PALETTE, value.name).apply()
-    }
-
-    fun updateBreathing(value: Boolean) {
-        breathing = value
-        prefs.edit().putBoolean(KEY_BREATHING, value).apply()
-    }
-
-    fun updateBreathingSpeed(value: BreathingSpeed) {
-        breathingSpeed = value
-        prefs.edit().putString(KEY_BREATHING_SPEED, value.name).apply()
-    }
-
-    fun updateSpinner(value: Boolean) {
-        spinner = value
-        prefs.edit().putBoolean(KEY_SPINNER, value).apply()
-    }
-
-    fun updateErrorShake(value: Boolean) {
-        errorShake = value
-        prefs.edit().putBoolean(KEY_ERROR_SHAKE, value).apply()
-    }
-
-    companion object {
-        @Volatile
-        private var instance: VisualPrefs? = null
-
-        fun get(context: Context): VisualPrefs =
-            instance ?: synchronized(this) {
-                instance ?: VisualPrefs(
-                    context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE),
-                ).also { instance = it }
-            }
+            SwitchRow(
+                title = "Bağlanırken dönen yay",
+                checked = prefs.spinner,
+                onChange = { prefs.updateSpinner(it) },
+            )
+            SwitchRow(
+                title = "Hata titremesi",
+                checked = prefs.errorShake,
+                onChange = { prefs.updateErrorShake(it) },
+            )
+        }
     }
 }
 
 @Composable
-internal fun rememberVisualPrefs(): VisualPrefs {
-    val context = LocalContext.current
-    return remember(context) { VisualPrefs.get(context) }
+private fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> ChipRow(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, name) ->
+                FilterChip(
+                    selected = value == selected,
+                    onClick = { onSelect(value) },
+                    enabled = enabled,
+                    label = { Text(name) },
+                )
+            }
+        }
+    }
 }
