@@ -22,8 +22,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 data class AutoTunnelSettings(
@@ -100,11 +98,6 @@ class AutoTunnelService : Service() {
                 DiagnosticLog.append("Auto tunnel: watching networks")
             } catch (e: Exception) {
                 DiagnosticLog.append("Auto tunnel: could not watch networks: ${e.message}")
-            }
-            scope.launch {
-                TunnelState.state.map { it.tunnelActive }.distinctUntilChanged().collect { active ->
-                    if (active) trigger("tunnel active")
-                }
             }
         }
         trigger("start")
