@@ -43,6 +43,14 @@
             android:name=".AutoTunnelReceiver"
             android:exported="false" />
         <service
+            android:name=".AutoTunnelService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watches Wi-Fi and mobile data to start or stop the tunnel" />
+        </service>
+        <service
             android:name=".vpn.ZeroTierVpnService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
